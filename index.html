@@ -172,26 +172,24 @@
     pointer-events: none;
   }
 
-  /* ===== Fotos colgantes ===== */
+  /* ===== Fotos colgantes =====
+     Entrada en etapas, una foto tras otra:
+     gancho (pop) -> hilo se dibuja -> pinza -> la foto crece desde la pinza
+     con rebote -> se "revela" como Polaroid -> empieza a mecerse.
+     Luego, dos movimientos encimados con ritmos distintos (hilo y foto)
+     para que el vaivén nunca se repita igual. */
   #hangingPhotos {
     position: absolute; inset: 0;
-    opacity: 0;
-    transition: opacity 1.2s ease;
     pointer-events: none;
     z-index: 5;
+    visibility: hidden;
   }
-  #hangingPhotos.show { opacity: 1; }
+  #hangingPhotos.show { visibility: visible; }
 
-  /* Cada foto: gancho en la rama -> hilo -> pinza -> polaroid.
-     Dos movimientos encimados con ritmos distintos (el hilo y la foto),
-     así el vaivén nunca se repite igual y se ve natural. */
-  .photo-anchor {
-    position: absolute;
-    width: 0;               /* el punto de anclaje es el gancho */
-  }
+  .photo-anchor { position: absolute; width: 0; }
   .a1 { top: 58px;  left: 92px;  --len: 46px; --tilt: -4deg; --amp: 5deg;   --t1: 4.7s; --t2: 3.1s; --in: 0s;   }
-  .a2 { top: 74px;  left: 298px; --len: 62px; --tilt: 3deg;  --amp: 4deg;   --t1: 5.6s; --t2: 3.7s; --in: .25s; }
-  .a3 { top: 176px; left: 196px; --len: 30px; --tilt: 1deg;  --amp: 3.2deg; --t1: 6.3s; --t2: 4.1s; --in: .5s;  }
+  .a2 { top: 74px;  left: 298px; --len: 62px; --tilt: 3deg;  --amp: 4deg;   --t1: 5.6s; --t2: 3.7s; --in: .45s; }
+  .a3 { top: 176px; left: 196px; --len: 30px; --tilt: 1deg;  --amp: 3.2deg; --t1: 6.3s; --t2: 4.1s; --in: .9s;  }
 
   .hook {
     position: absolute; left: -3px; top: -3px;
@@ -199,51 +197,52 @@
     background: #5b4a3a;
     box-shadow: 0 1px 1px rgba(0,0,0,.3);
     z-index: 2;
+    transform: scale(0);
   }
+  .show .hook { animation: pop .35s cubic-bezier(.34,1.8,.64,1) var(--in) forwards; }
+  @keyframes pop { to { transform: scale(1); } }
 
-  /* Entrada: cae, rebota un poco y se asienta */
-  .drop {
-    position: absolute; left: 0; top: 0;
-    transform-origin: 0 0;
-    opacity: 0;
-  }
-  #hangingPhotos.show .drop {
-    animation: dropIn 1.4s cubic-bezier(.3,1.4,.5,1) var(--in) forwards;
-  }
-  @keyframes dropIn {
-    0%   { opacity: 0; transform: translateY(-26px) rotate(calc(var(--tilt) * 4)); }
-    25%  { opacity: 1; }
-    100% { opacity: 1; transform: none; }
-  }
+  .drop { position: absolute; left: 0; top: 0; }
 
   .swing {
     position: absolute; left: 0; top: 0;
     display: flex; flex-direction: column; align-items: center;
     transform: translateX(-50%) rotate(var(--tilt));
     transform-origin: 50% 0;
-    animation: sway var(--t1) ease-in-out infinite;
     will-change: transform;
   }
-  /* péndulo con amplitud irregular */
+  /* el vaivén arranca cuando la foto ya terminó de crecer */
+  .show .swing {
+    animation: sway var(--t1) ease-in-out calc(var(--in) + 1.5s) infinite backwards;
+  }
   @keyframes sway {
-    0%   { transform: translateX(-50%) rotate(calc(var(--tilt) - var(--amp))); }
-    30%  { transform: translateX(-50%) rotate(calc(var(--tilt) + var(--amp))); }
-    55%  { transform: translateX(-50%) rotate(calc(var(--tilt) - var(--amp) * .6)); }
-    80%  { transform: translateX(-50%) rotate(calc(var(--tilt) + var(--amp) * .8)); }
-    100% { transform: translateX(-50%) rotate(calc(var(--tilt) - var(--amp))); }
+    0%   { transform: translateX(-50%) rotate(var(--tilt)); }
+    20%  { transform: translateX(-50%) rotate(calc(var(--tilt) + var(--amp))); }
+    45%  { transform: translateX(-50%) rotate(calc(var(--tilt) - var(--amp) * .7)); }
+    70%  { transform: translateX(-50%) rotate(calc(var(--tilt) + var(--amp) * .55)); }
+    85%  { transform: translateX(-50%) rotate(calc(var(--tilt) - var(--amp) * .3)); }
+    100% { transform: translateX(-50%) rotate(var(--tilt)); }
   }
 
+  /* el hilo se dibuja hacia abajo */
   .string {
     width: 1.5px; height: var(--len);
     background: linear-gradient(rgba(91,74,58,.75), rgba(122,111,96,.55));
+    transform: scaleY(0);
+    transform-origin: top;
   }
+  .show .string {
+    animation: drawDown .5s cubic-bezier(.45,0,.2,1) calc(var(--in) + .2s) forwards;
+  }
+  @keyframes drawDown { to { transform: scaleY(1); } }
 
-  /* la foto gira un poquito sobre la pinza, con otro ritmo */
   .card {
     position: relative;
     transform-origin: 50% 0;
-    animation: twist var(--t2) ease-in-out infinite alternate;
     margin-top: -1px;
+  }
+  .show .card {
+    animation: twist var(--t2) ease-in-out calc(var(--in) + 1.5s) infinite alternate backwards;
   }
   @keyframes twist {
     from { transform: rotate(-2.2deg); }
@@ -258,6 +257,29 @@
     background: linear-gradient(90deg, #c9a679, #e2c49a 50%, #b8935f);
     box-shadow: 0 1px 2px rgba(0,0,0,.25);
     z-index: 2;
+    opacity: 0;
+    transform: translateY(-6px) scale(.6);
+  }
+  .show .clip {
+    animation: clipIn .3s cubic-bezier(.34,1.6,.64,1) calc(var(--in) + .65s) forwards;
+  }
+  @keyframes clipIn { to { opacity: 1; transform: none; } }
+
+  /* la foto crece desde la pinza con un rebote suave */
+  .grow {
+    transform-origin: 50% 0;
+    opacity: 0;
+    transform: scale(.12) rotate(-6deg);
+  }
+  .show .grow {
+    animation: growIn 1s cubic-bezier(.2,.9,.25,1) calc(var(--in) + .75s) forwards;
+  }
+  @keyframes growIn {
+    0%   { opacity: 0; transform: scale(.12) rotate(-6deg); }
+    30%  { opacity: 1; }
+    60%  { transform: scale(1.06) rotate(1.5deg); }
+    80%  { transform: scale(.985) rotate(-.6deg); }
+    100% { opacity: 1; transform: none; }
   }
 
   .polaroid {
@@ -269,9 +291,17 @@
     border-bottom: 15px solid #fdfcf9;
     border-radius: 2px;
     box-shadow: 0 8px 14px -4px rgba(0,0,0,.28), 0 1px 2px rgba(0,0,0,.12);
+    filter: brightness(2.4) contrast(.35) saturate(0) blur(1.5px);
+  }
+  /* revelado tipo Polaroid: de blanco lavado a la foto real */
+  .show .polaroid {
+    animation: develop 1.8s ease-out calc(var(--in) + .95s) forwards;
+  }
+  @keyframes develop {
+    60%  { filter: brightness(1.15) contrast(.85) saturate(.7) blur(0); }
+    100% { filter: none; }
   }
   .a3 .polaroid { width: 82px; height: 98px; }
-
   /* ===== Poema ===== */
   #poem {
     width: 100%; max-width: 560px;
@@ -336,15 +366,15 @@
       <div id="hangingPhotos">
         <div class="photo-anchor a1"><span class="hook"></span><div class="drop"><div class="swing">
           <div class="string"></div>
-          <div class="card"><span class="clip"></span><img class="polaroid" src="foto1.jpg" alt="Cielo" decoding="async"></div>
+          <div class="card"><span class="clip"></span><div class="grow"><img class="polaroid" src="foto1.jpg" alt="Cielo" decoding="async"></div></div>
         </div></div></div>
         <div class="photo-anchor a2"><span class="hook"></span><div class="drop"><div class="swing">
           <div class="string"></div>
-          <div class="card"><span class="clip"></span><img class="polaroid" src="foto2.jpg" alt="Cielo" decoding="async"></div>
+          <div class="card"><span class="clip"></span><div class="grow"><img class="polaroid" src="foto2.jpg" alt="Cielo" decoding="async"></div></div>
         </div></div></div>
         <div class="photo-anchor a3"><span class="hook"></span><div class="drop"><div class="swing">
           <div class="string"></div>
-          <div class="card"><span class="clip"></span><img class="polaroid" src="foto3.jpg" alt="Cielo" decoding="async"></div>
+          <div class="card"><span class="clip"></span><div class="grow"><img class="polaroid" src="foto3.jpg" alt="Cielo" decoding="async"></div></div>
         </div></div></div>
       </div>
     </div></div>
