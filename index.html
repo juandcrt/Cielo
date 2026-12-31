@@ -163,29 +163,14 @@
      - Sin drop-shadow por flor (era lo más caro); la sombra va en el contenedor
        una vez que terminan de abrir.
   */
+  /* El corazón es un solo <canvas>: cada flor se dibuja una vez como imagen
+     y luego solo se copia (drawImage). Mucho más liviano que cientos de
+     emojis en el DOM, sobre todo en celular. */
   #heart {
-    position: absolute; bottom: 125px; left: 50%;
-    width: 350px; height: 280px;
-    margin-left: -175px;
+    position: absolute; bottom: 105px; left: 50%;
+    width: 390px; height: 320px;   /* 350x280 + 20px de margen por lado */
+    margin-left: -195px;
     pointer-events: none;
-    contain: layout style;
-    transition: filter .6s ease;
-  }
-  #heart.done { filter: drop-shadow(0 1px 2px rgba(0,0,0,.12)); }
-
-  .flower {
-    position: absolute;
-    line-height: 1;
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0) rotate(var(--rot));
-    backface-visibility: hidden;
-  }
-  #heart.bloom .flower {
-    animation: pop .45s cubic-bezier(.34,1.56,.64,1) forwards;
-    animation-delay: var(--d);
-  }
-  @keyframes pop {
-    to { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(var(--rot)); }
   }
 
   /* ===== Fotos colgantes ===== */
@@ -204,6 +189,7 @@
   .anchor-center { top: 160px; left: 50%; margin-left: -37px; }
 
   .swing {
+    will-change: transform;
     display: flex; flex-direction: column; align-items: center;
     transform-origin: top center;
     animation: swing 4s ease-in-out infinite alternate;
@@ -258,9 +244,6 @@
   @media (max-height: 650px) {
     #treeStage { transform: scale(.68); margin-bottom: -120px; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    #heart.bloom .flower { animation-duration: .01s; animation-delay: 0s; }
-  }
 </style>
 </head>
 <body>
@@ -289,7 +272,7 @@
     </div>
 
     <div id="treeStage">
-      <div id="heart"></div>
+      <canvas id="heart"></canvas>
 
       <svg id="branchesSvg" viewBox="0 0 300 200" preserveAspectRatio="xMidYMax meet">
         <path class="branch" d="M150,200 C 150,150 150,110 150,50"/>
@@ -335,10 +318,10 @@ const starter = $('starter'), ground = $('ground'), trunk = $('trunk'),
 const branches = [...document.querySelectorAll('#branchesSvg .branch')];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const POEM = 'Dicen que el cielo queda lejos, pero yo lo encontré en tu sonrisa. ' +
-  'Cada flor de este árbol guarda algo que no sé decir en voz alta: que tu mirada ' +
-  'calma mis días y tu risa los llena de color. Si alguna vez dudas de lo especial ' +
-  'que eres, vuelve aquí y mira cómo florece todo cuando pienso en ti.';
+const POEM = 'No te conozco hace mucho, pero en estos pocos días ya me sacaste ' +
+  'más de una sonrisa. Esto es solo un detalle sencillo, unas flores que no se ' +
+  'marchitan, para decirte que me alegra haberte conocido. Ojalá vengan muchas ' +
+  'más conversaciones, Cielo.';
 
 /* Ramas listas para dibujarse */
 branches.forEach((p) => {
@@ -357,6 +340,40 @@ function heartXY(t) {
 
 const FLOWERS = ['🌸', '💮', '🌺', '🏵️'];
 const BLOOM_MS = 2000; // tiempo total en que se abren todas
+const POP_MS = 450;    // lo que tarda cada flor en abrir
+const W = 390, H = 320, PAD = 20, HW = 350, HH = 280;
+const SPRITE = 64;     // tamaño al que se pre-dibuja cada emoji
+
+const ctx = heart.getContext('2d');
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+heart.width = W * dpr;
+heart.height = H * dpr;
+
+let flowers = [];
+let sprites = [];
+
+/* Cada emoji se dibuja UNA vez (con su sombra) en un canvas pequeño */
+function makeSprites() {
+  const px = Math.ceil(SPRITE * dpr);
+  return FLOWERS.map((emoji) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = px + 8;
+    const g = c.getContext('2d');
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `${px * 0.85}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    g.shadowColor = 'rgba(0,0,0,.18)';
+    g.shadowBlur = 3 * dpr;
+    g.shadowOffsetY = 1 * dpr;
+    g.fillText(emoji, c.width / 2, c.height / 2);
+    return c;
+  });
+}
+
+function easeOutBack(t) {
+  const c1 = 1.70158, c3 = c1 + 1;
+  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
+}
 
 function buildHeart() {
   const pts = [];
@@ -375,24 +392,43 @@ function buildHeart() {
   // de abajo hacia arriba, con un poco de mezcla para que se vea orgánico
   pts.sort((a, b) => (b.top + Math.random() * 8) - (a.top + Math.random() * 8));
 
-  const frag = document.createDocumentFragment();
+  sprites = makeSprites();
   const step = BLOOM_MS / pts.length;
-  pts.forEach((p, i) => {
-    const el = document.createElement('span');
-    el.className = 'flower';
-    el.textContent = FLOWERS[(Math.random() * FLOWERS.length) | 0];
-    el.style.cssText =
-      `left:${p.left}%;top:${p.top}%;font-size:${20 + Math.random() * 12}px;` +
-      `--rot:${(Math.random() * 60 - 30) | 0}deg;--d:${(i * step) | 0}ms`;
-    frag.appendChild(el);
-  });
-  heart.appendChild(frag); // una sola inserción en el DOM
+  flowers = pts.map((p, i) => ({
+    x: PAD + (p.left / 100) * HW,
+    y: PAD + (p.top / 100) * HH,
+    size: 20 + Math.random() * 12,
+    rot: (Math.random() * 60 - 30) * Math.PI / 180,
+    img: sprites[(Math.random() * sprites.length) | 0],
+    delay: i * step,
+  }));
 }
 
-async function bloom() {
-  heart.classList.add('bloom');
-  await wait(BLOOM_MS + 450);
-  heart.classList.add('done');
+/* Un solo bucle requestAnimationFrame dibuja todo; se detiene al terminar */
+function bloom() {
+  if (!flowers.length) buildHeart();
+  return new Promise((resolve) => {
+    const start = performance.now();
+    function frame(now) {
+      const t = now - start;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, heart.width, heart.height);
+      for (const f of flowers) {
+        const p = (t - f.delay) / POP_MS;
+        if (p <= 0) break; // están ordenadas por delay: las siguientes tampoco salen
+        const k = p >= 1 ? 1 : p;
+        const s = easeOutBack(k) * f.size / SPRITE; // el sprite ya está a escala dpr
+        const cos = Math.cos(f.rot) * s, sin = Math.sin(f.rot) * s;
+        ctx.globalAlpha = k < .5 ? k * 2 : 1;
+        ctx.setTransform(cos, sin, -sin, cos, f.x * dpr, f.y * dpr);
+        ctx.drawImage(f.img, -f.img.width / 2, -f.img.height / 2);
+      }
+      ctx.globalAlpha = 1;
+      if (t < BLOOM_MS + POP_MS) requestAnimationFrame(frame);
+      else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
 }
 
 async function drawBranches() {
