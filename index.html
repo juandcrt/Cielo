@@ -111,11 +111,19 @@
   }
 
   /* ===== Árbol ===== */
-  #treeStage {
+  /* El árbol se diseña a 390x440 y se escala completo para que quepa en
+     cualquier pantalla (ver fitTree en el script). */
+  #treeWrap {
     position: relative;
-    width: 100%; max-width: 320px;
-    height: 420px;
-    margin: 0 auto;
+    width: 100%;
+    height: 440px;
+    margin-top: 10px;
+  }
+  #treeStage {
+    position: absolute; top: 0; left: 50%;
+    width: 390px; height: 440px;
+    margin-left: -195px;
+    transform-origin: top center;
   }
 
   #ground {
@@ -154,15 +162,6 @@
     transition: stroke-dashoffset .8s ease-in-out;
   }
 
-  /* ===== Corazón de flores =====
-     Optimización:
-     - Las flores se crean mientras crece el tronco (no al final).
-     - Cada flor usa una animación CSS con su propio delay: un solo cambio
-       de clase dispara todo, sin cientos de setTimeout.
-     - Solo se anima transform y opacity (compositor, sin repintar layout).
-     - Sin drop-shadow por flor (era lo más caro); la sombra va en el contenedor
-       una vez que terminan de abrir.
-  */
   /* El corazón es un solo <canvas>: cada flor se dibuja una vez como imagen
      y luego solo se copia (drawImage). Mucho más liviano que cientos de
      emojis en el DOM, sobre todo en celular. */
@@ -184,9 +183,9 @@
   #hangingPhotos.show { opacity: 1; }
 
   .photo-anchor { position: absolute; }
-  .anchor-left   { top: 50px;  left: 18px; }
-  .anchor-right  { top: 80px;  right: 14px; }
-  .anchor-center { top: 160px; left: 50%; margin-left: -37px; }
+  .anchor-left   { top: 70px;  left: 34px; }
+  .anchor-right  { top: 100px; right: 30px; }
+  .anchor-center { top: 180px; left: 50%; margin-left: -37px; }
 
   .swing {
     will-change: transform;
@@ -238,12 +237,6 @@
   }
   @keyframes blink { 50% { opacity: 0; } }
 
-  @media (max-height: 750px) {
-    #treeStage { transform: scale(.82); transform-origin: top center; margin-bottom: -60px; }
-  }
-  @media (max-height: 650px) {
-    #treeStage { transform: scale(.68); margin-bottom: -120px; }
-  }
 </style>
 </head>
 <body>
@@ -271,7 +264,7 @@
       <div class="subtitle">Un detalle especial para ti</div>
     </div>
 
-    <div id="treeStage">
+    <div id="treeWrap"><div id="treeStage">
       <canvas id="heart"></canvas>
 
       <svg id="branchesSvg" viewBox="0 0 300 200" preserveAspectRatio="xMidYMax meet">
@@ -288,26 +281,26 @@
       <div id="hangingPhotos">
         <div class="photo-anchor anchor-left">
           <div class="swing"><div class="string"></div>
-            <img class="polaroid" src="foto1.jpg" alt="Cielo" loading="lazy" decoding="async">
+            <img class="polaroid" src="foto1.jpg" alt="Cielo" decoding="async">
           </div>
         </div>
         <div class="photo-anchor anchor-right">
           <div class="swing"><div class="string"></div>
-            <img class="polaroid" src="foto2.jpg" alt="Cielo" loading="lazy" decoding="async">
+            <img class="polaroid" src="foto2.jpg" alt="Cielo" decoding="async">
           </div>
         </div>
         <div class="photo-anchor anchor-center">
           <div class="swing"><div class="string"></div>
-            <img class="polaroid" src="foto3.jpg" alt="Cielo" loading="lazy" decoding="async">
+            <img class="polaroid" src="foto3.jpg" alt="Cielo" decoding="async">
           </div>
         </div>
       </div>
-    </div>
+    </div></div>
 
     <p id="poem"></p>
   </div>
 
-  <audio id="bgAudio" src="Lady.mp3" loop preload="auto"></audio>
+  <audio id="bgAudio" src="Lady.mp3" loop preload="metadata"></audio>
 </div>
 
 <script>
@@ -375,6 +368,26 @@ function easeOutBack(t) {
   return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 }
 
+/* Límites reales de la curva, calculados (no a mano) */
+const B = (() => {
+  let minY = Infinity, maxY = -Infinity, maxX = 0;
+  for (let i = 0; i <= 720; i++) {
+    const { x, y } = heartXY((i / 720) * Math.PI * 2);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y); maxX = Math.max(maxX, Math.abs(x));
+  }
+  return { maxX, cy: (minY + maxY) / 2, hy: (maxY - minY) / 2 };
+})();
+
+/* Escala todo el árbol para que quepa en la pantalla sin encimarse */
+const treeWrap = $('treeWrap'), treeStage = $('treeStage');
+function fitTree() {
+  const s = Math.min(1, (window.innerWidth - 16) / 390, (window.innerHeight * 0.6) / 440);
+  treeStage.style.transform = `scale(${s})`;
+  treeWrap.style.height = 440 * s + 'px';
+}
+fitTree();
+window.addEventListener('resize', fitTree);
+
 function buildHeart() {
   const pts = [];
   const layers = 9;
@@ -385,8 +398,10 @@ function buildHeart() {
       const { x, y } = heartXY((j / n) * Math.PI * 2);
       const px = x * s + (Math.random() - .5) * 1.5;
       const py = y * s + (Math.random() - .5) * 1.5;
-      // límites de la curva: x ∈ [-16,16], y ∈ [-17,5] (centro -6, radio 11)
-      pts.push({ left: 50 + (px / 16) * 49, top: 50 - ((py + 6) / 11) * 49 });
+      pts.push({
+        left: 50 + (px / B.maxX) * 47,
+        top:  50 - ((py - B.cy) / B.hy) * 47,
+      });
     }
   }
   // de abajo hacia arriba, con un poco de mezcla para que se vea orgánico
